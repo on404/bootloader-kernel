@@ -1,6 +1,8 @@
 BITS 16                 ; Set the assembler to 16-bit mode
 org 0x7C00              ; Set the origin address to 0x7C00
 
+KERNEL_SECTORS equ 4    ; Sectors to load for the kernel (raise this as kernel.asm grows)
+
 start:
     jmp main            ; Jump to the main code
 
@@ -16,18 +18,37 @@ print_string:
     ret                 ; Return from the subroutine
 
 main:
+    cli                 ; Set up known segment registers and a stack
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov sp, 0x7C00
+    sti
+    mov [boot_drive], dl ; BIOS passes the boot drive in DL: save it
+
     mov si, hello_msg   ; Load the address of the bootloader message into SI register
     call print_string   ; Call the print_string subroutine to print the bootloader message
 
+    mov di, 3           ; Try the read up to 3 times (real floppies often need a retry)
+read_kernel:
     mov ah, 0x02        ; Set AH register to 0x02, indicating the "read disk sectors" BIOS function
-    mov al, 1           ; Number of sectors to read
+    mov al, KERNEL_SECTORS ; Number of sectors to read
     mov ch, 0           ; Cylinder number
     mov cl, 2           ; Sector number
     mov dh, 0           ; Head number
-    mov dl, 0x80        ; Drive number (0x80 for first hard drive)
+    mov dl, [boot_drive] ; Read from the drive we booted from
     mov bx, 0x8000      ; Load address in memory where the kernel will be loaded
     int 0x13            ; Call BIOS interrupt 0x13 to read disk sectors
-    jc disk_error       ; If carry flag set (error), jump to disk_error
+    jnc kernel_loaded   ; Carry clear: success
+    xor ah, ah          ; Reset the disk system before retrying
+    mov dl, [boot_drive]
+    int 0x13
+    dec di
+    jnz read_kernel
+    jmp disk_error      ; Still failing after 3 tries
+
+kernel_loaded:
 
     jmp 0x8000          ; Jump to the memory address where the kernel is loaded
 
@@ -37,6 +58,7 @@ disk_error:
     jmp $                      ; Infinite loop (halt)
 
 hello_msg: db 'Bootloader loaded. ', 0   ; Define the bootloader message string
+boot_drive: db 0
 disk_error_msg: db 'Error reading disk sector!', 0    ; Define the disk error message string
 
 times 510-($-$$) db 0   ; Fill the rest of the boot sector with zeros
