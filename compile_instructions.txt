@@ -1,19 +1,30 @@
 ###
-this file is short explain to how to Compile the boot loader and hte kernel to run on qemu i386
+This file is a short explanation of how to compile the bootloader and the kernel and run them in QEMU (i386).
 ###
 
-nasm -f bin -o kernel.bin kernel.asm                
-        ;Compile kernel.asm to binary format (kernel.bin)
+Requirements (Debian/Ubuntu):
+sudo apt install nasm qemu-system-x86
+        ; nasm assembles the .asm files, qemu-system-x86 provides qemu-system-i386
+
+
+nasm -f bin -o kernel.bin kernel.asm
+        ; Assemble kernel.asm into a flat binary (kernel.bin)
 nasm -f bin -o bootloader.bin bootloader.asm
-        ;Compile bootloader.asm to binary format (bootloader.bin)
+        ; Assemble bootloader.asm into a flat binary (bootloader.bin), exactly 512 bytes
 
 
 dd if=/dev/zero of=hard_disk.img bs=1M count=1
-        ; Create a 1.024 MB (1 MB) hard disk image (hard_disk.img) filled with zeros
-dd if=bootloader.bin of=hard_disk.img bs=512 count=1 conv=notrunc 
-        ; Copy the bootloader binary (bootloader.bin) to the first block (512 bytes) of hard_disk.img without truncating existing data
-dd if=kernel.bin of=hard_disk.img bs=512 seek=1 conv=notrunc  
-        ; Copy the kernel binary (kernel.bin) to the second block (512 bytes) of hard_disk.img without truncating existing data
+        ; Create a 1 MiB (1,048,576 bytes) disk image (hard_disk.img) filled with zeros
+dd if=bootloader.bin of=hard_disk.img bs=512 count=1 conv=notrunc
+        ; Write the bootloader into the first sector (512 bytes) of hard_disk.img without truncating the image
+dd if=kernel.bin of=hard_disk.img bs=512 seek=1 conv=notrunc
+        ; Write the whole kernel starting at the second sector of hard_disk.img without truncating the image
+        ; (the bootloader loads KERNEL_SECTORS sectors from there, so raise that value if kernel.bin grows)
 
-qemu-system-i386 hard_disk.img
-        ; This command runs the QEMU emulator, specifically for an i386 architecture system, and boots the virtual machine using the hard_disk.img file as the virtual hard disk.
+
+qemu-system-i386 -drive file=hard_disk.img,format=raw
+        ; Boot the image in QEMU as a hard disk on an i386 machine
+        ; (format=raw avoids QEMU's "Image format was not specified" warning)
+
+qemu-system-i386 -drive file=hard_disk.img,format=raw,if=floppy -boot a
+        ; Optional: boot the same image as a floppy disk instead
