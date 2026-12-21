@@ -1,3 +1,4 @@
+BITS 16                 ; The kernel still runs in 16-bit real mode
 org 0x8000              ; Set the origin address to 0x8000
 
 section .text
@@ -26,12 +27,33 @@ keyboard_print_input:
     int 0x16            ; BIOS interrupt to read character
     mov [key], al       ; Store the character in the key variable
 
+    cmp al, 0x0D        ; Enter: print carriage return + line feed
+    je .newline
+    cmp al, 0x08        ; Backspace: step back, erase, step back
+    je .backspace
+
     ; Print the character to the screen
     mov ah, 0x0E        ; Function code for teletype output
     mov al, [key]       ; Load the character to print from memory
     int 0x10            ; BIOS interrupt to print character
 
     ; Endless loop to keep the program running
+    jmp keyboard_print_input
+
+.newline:
+    mov ax, 0x0E0D
+    int 0x10
+    mov ax, 0x0E0A
+    int 0x10
+    jmp keyboard_print_input
+
+.backspace:
+    mov ax, 0x0E08
+    int 0x10
+    mov ax, 0x0E20
+    int 0x10
+    mov ax, 0x0E08
+    int 0x10
     jmp keyboard_print_input
 
 section .bss
